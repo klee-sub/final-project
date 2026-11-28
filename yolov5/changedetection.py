@@ -7,7 +7,7 @@ from datetime import datetime
 class ChangeDetection:
     result_prev = []
     HOST = os.environ['SERVER_URL']
-    token = os.environ['EDGE_TOKEN']
+    token = os.environ['SERVER_TOKEN']
     title = ''
     text = ''
 
