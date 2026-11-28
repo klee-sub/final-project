@@ -16,4 +16,4 @@ class BlogImages(viewsets.ModelViewSet):
     queryset = Post.objects.order_by('-published_date', '-id')
     serializer_class = PostSerializer
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        serializer.save(edge=self.request.user.edge)
