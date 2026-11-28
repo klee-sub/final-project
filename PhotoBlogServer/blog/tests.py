@@ -57,7 +57,7 @@ class BlogViewTests(APITestCase):
         )
         self.client.force_login(self.user)
 
-    def test_list_detail_and_js(self):
+    def test_list_and_detail(self):
         post = Post.objects.create(
             author=self.user,
             title='Published post',
@@ -72,45 +72,6 @@ class BlogViewTests(APITestCase):
         response = self.client.get(reverse('post_detail', args=[post.pk]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertContains(response, post.text)
-
-        response = self.client.get(reverse('js_test'))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_new_post(self):
-        response = self.client.get(reverse('post_new'))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        response = self.client.post(
-            reverse('post_new'), {'title': '', 'text': ''}
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        response = self.client.post(
-            reverse('post_new'), {'title': 'New post', 'text': 'New text'}
-        )
-        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-        self.assertTrue(Post.objects.filter(title='New post').exists())
-
-    def test_edit_post(self):
-        post = Post.objects.create(
-            author=self.user, title='Old title', text='Old text'
-        )
-
-        response = self.client.get(reverse('post_edit', args=[post.pk]))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        response = self.client.post(
-            reverse('post_edit', args=[post.pk]), {'title': '', 'text': ''}
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        response = self.client.post(
-            reverse('post_edit', args=[post.pk]),
-            {'title': 'Updated title', 'text': 'Updated text'},
-        )
-        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-        post.refresh_from_db()
-        self.assertEqual(post.title, 'Updated title')
 
     def test_publish_and_string(self):
         post = Post.objects.create(

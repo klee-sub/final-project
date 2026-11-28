@@ -2,5 +2,3 @@ venv/
 __pycache__/
 db.sqlite3
 media/images/
-auth_server/data/
-auth_server/.env
