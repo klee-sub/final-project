@@ -1,6 +1,7 @@
 package com.example.photoviewer;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,6 +20,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import android.widget.ImageView;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +40,7 @@ public class MainActivity extends AppCompatActivity {
     private TokenStore tokenStore;
     private List<PostItem> allPosts = new ArrayList<>();
     private ImageAdapter adapter;
-    private final Map<Integer, String> edges = new HashMap<>();
+    private final Map<Integer, String> edges = new HashMap<>(), edgeNames = new HashMap<>();
     private Integer edgeFilter;
 
     @Override
@@ -124,6 +127,8 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     edges.clear();
                     edges.putAll(labels);
+                    edgeNames.clear();
+                    edgeNames.putAll(names);
                     allPosts = result;
                     renderPosts();
                 });
@@ -157,7 +162,23 @@ public class MainActivity extends AppCompatActivity {
         image.setImageBitmap(post.image);
         image.setAdjustViewBounds(true);
         new AlertDialog.Builder(this).setTitle(post.title).setMessage(post.text).setView(image)
-                .setPositiveButton("닫기", null).show();
+                .setPositiveButton("닫기", null)
+                .setNeutralButton("녹화 보기", (d, w) -> Api.IO.execute(() -> {
+                    try {
+                        JSONArray list = new JSONArray(Api.request("GET", "/api_root/Recording/?edge=" + post.edge, null));
+                        OffsetDateTime at = OffsetDateTime.parse(post.created);
+                        for (int i = 0; i < list.length(); i++) {
+                            JSONObject r = list.getJSONObject(i);
+                            if (!at.isBefore(OffsetDateTime.parse(r.getString("started"))) && !at.isAfter(OffsetDateTime.parse(r.getString("ended")))) {
+                                runOnUiThread(() -> play(r, Math.max(0, seconds(r, post.created) - 10)));
+                                return;
+                            }
+                        }
+                        runOnUiThread(() -> Toast.makeText(this, "해당 시점의 녹화가 없습니다.", Toast.LENGTH_LONG).show());
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
+                    }
+                })).show();
         if (!post.read) Api.IO.execute(() -> {
             try {
                 Api.request("PATCH", "/api_root/Post/" + post.id + "/", "{\"read\": true}");
@@ -176,5 +197,43 @@ public class MainActivity extends AppCompatActivity {
             edgeFilter = w == 0 ? null : ids.get(w - 1);
             onClickDownload(null);
         }).show();
+    }
+
+    private static int seconds(JSONObject recording, String time) {
+        return (int) Duration.between(OffsetDateTime.parse(recording.optString("started")), OffsetDateTime.parse(time)).getSeconds();
+    }
+
+    private void play(JSONObject recording, int start) {
+        List<String> labels = new ArrayList<>();
+        List<Integer> offsets = new ArrayList<>();
+        OffsetDateTime from = OffsetDateTime.parse(recording.optString("started")), to = OffsetDateTime.parse(recording.optString("ended"));
+        for (PostItem p : allPosts) {
+            OffsetDateTime at = OffsetDateTime.parse(p.created);
+            if (p.edge == recording.optInt("edge") && !at.isBefore(from) && !at.isAfter(to)) {
+                labels.add(p.created.substring(11, 19) + " " + p.title);
+                offsets.add(seconds(recording, p.created));
+            }
+        }
+        startActivity(new Intent(this, PlayerActivity.class)
+                .putExtra("url", recording.optString("url"))
+                .putExtra("start", start)
+                .putExtra("labels", labels.toArray(new String[0]))
+                .putExtra("offsets", offsets.stream().mapToInt(Integer::intValue).toArray()));
+    }
+
+    public void onClickRecordings(View view) {
+        Api.IO.execute(() -> {
+            try {
+                JSONArray list = new JSONArray(Api.request("GET", "/api_root/Recording/" + (edgeFilter == null ? "" : "?edge=" + edgeFilter), null));
+                String[] items = new String[list.length()];
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject r = list.getJSONObject(i);
+                    items[i] = edgeNames.get(r.getInt("edge")) + ", " + r.getString("started").substring(0, 19).replace('T', ' ');
+                }
+                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("녹화").setItems(items, (d, w) -> play(list.optJSONObject(w), 0)).show());
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        });
     }
 }
