@@ -1,0 +1,116 @@
+import asyncio
+import json
+import os
+
+import av
+import mss
+import numpy as np
+import requests
+from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCRtpSender, RTCSessionDescription, VideoStreamTrack
+from pynput import keyboard, mouse
+
+SERVER = os.environ['SERVER_URL'] + '/api_root'
+HEADERS = {'Authorization': 'Token ' + os.environ['SERVER_TOKEN']}
+KEYS = {'escape': 'esc', 'control': 'ctrl', 'meta': 'cmd', ' ': 'space', 'arrowup': 'up', 'arrowdown': 'down',
+        'arrowleft': 'left', 'arrowright': 'right', 'pageup': 'page_up', 'pagedown': 'page_down'}
+
+screen = mss.MSS()
+monitor = screen.monitors[1]
+pointer, typist = mouse.Controller(), keyboard.Controller()
+
+
+def grab():
+    return np.asarray(screen.grab(monitor))[:, :, :3]
+
+
+class ScreenTrack(VideoStreamTrack):
+    async def recv(self):
+        pts, time_base = await self.next_timestamp()
+        img = await asyncio.to_thread(grab)
+        frame = av.VideoFrame.from_ndarray(img, format='bgr24').reformat(1280, img.shape[0] * 1280 // img.shape[1] // 2 * 2)
+        frame.pts, frame.time_base = pts, time_base
+        return frame
+
+
+def key(name):
+    name = KEYS.get(name, name)
+    return getattr(keyboard.Key, name) if len(name) > 1 else name
+
+
+def execute(msg):
+    m = json.loads(msg)
+    if m['t'] == 'moveTo':
+        pointer.position = (monitor['left'] + m['x'] * monitor['width'], monitor['top'] + m['y'] * monitor['height'])
+    elif m['t'] == 'move':
+        pointer.move(m['dx'], m['dy'])
+    elif m['t'] == 'down':
+        pointer.press(getattr(mouse.Button, m['btn']))
+    elif m['t'] == 'up':
+        pointer.release(getattr(mouse.Button, m['btn']))
+    elif m['t'] == 'click':
+        pointer.click(getattr(mouse.Button, m['btn']), m.get('n', 1))
+    elif m['t'] == 'scroll':
+        pointer.scroll(0, -m['dy'])
+    elif m['t'] == 'key':
+        typist.tap(key(m['key']))
+    elif m['t'] == 'combo':
+        keys = [key(k) for k in m['keys']]
+        for k in keys:
+            typist.press(k)
+        for k in reversed(keys):
+            typist.release(k)
+    elif m['t'] == 'text':
+        typist.type(m['s'])
+
+
+def ice_servers():
+    r = requests.post(
+        f"https://rtc.live.cloudflare.com/v1/turn/keys/{os.environ['CF_REALTIME_APP_ID']}/credentials/generate-ice-servers",
+        headers={'Authorization': 'Bearer ' + os.environ['CF_REALTIME_TOKEN']}, json={'ttl': 43200}, timeout=10)
+    return r.json()['iceServers']
+
+
+def api(method, path, **kwargs):
+    return requests.request(method, SERVER + path, headers=HEADERS, timeout=10, **kwargs).json()
+
+
+async def serve(sid):
+    servers = ice_servers()
+    pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in servers]))
+    transceiver = pc.addTransceiver(ScreenTrack(), direction='sendonly')
+    transceiver.setCodecPreferences([c for c in RTCRtpSender.getCapabilities('video').codecs if c.mimeType == 'video/H264'])
+    pc.createDataChannel('input').on('message', execute)
+    done = asyncio.Event()
+
+    @pc.on('connectionstatechange')
+    async def changed():
+        if pc.connectionState in ('connected', 'failed'):
+            api('PATCH', f'/Session/{sid}/', json={'state': pc.connectionState})
+        if pc.connectionState in ('failed', 'closed'):
+            done.set()
+
+    await pc.setLocalDescription(await pc.createOffer())
+    api('PUT', f'/Session/{sid}/offer/', json={'sdp': pc.localDescription.sdp, 'ice_servers': servers})
+    while (s := api('GET', f'/Session/{sid}/'))['state'] == 'offered':
+        await asyncio.sleep(1)
+    if s['state'] == 'answered':
+        await pc.setRemoteDescription(RTCSessionDescription(s['answer_sdp'], 'answer'))
+        while not done.is_set() and api('GET', f'/Session/{sid}/')['state'] in ('answered', 'connected'):
+            await asyncio.sleep(5)
+    await pc.close()
+
+
+async def main():
+    task, current = None, None
+    while True:
+        for s in api('GET', '/edge/poll/'):
+            if s['id'] == current:
+                continue
+            if task:
+                task.cancel()
+            task, current = asyncio.create_task(serve(s['id'])), s['id']
+        await asyncio.sleep(2)
+
+
+if __name__ == '__main__':
+    asyncio.run(main())
