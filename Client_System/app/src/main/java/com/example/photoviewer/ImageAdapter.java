@@ -11,8 +11,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.List;
 
 public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHolder> {
+    interface OnPostClick { void onClick(PostItem post); }
     private List<PostItem> posts;
-    public ImageAdapter(List<PostItem> posts) { this.posts = posts; }
+    private final OnPostClick listener;
+    public ImageAdapter(List<PostItem> posts, OnPostClick listener) { this.posts = posts; this.listener = listener; }
     /** Applies only the differences so the list keeps its scroll position. */
     void update(List<PostItem> newPosts) {
         List<PostItem> oldPosts = posts;
@@ -25,7 +27,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
             @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
                 PostItem before = oldPosts.get(oldPosition);
                 PostItem after = newPosts.get(newPosition);
-                return before.title.equals(after.title) && before.text.equals(after.text);
+                return before.text.equals(after.text) && before.read == after.read;
             }
         });
         posts = newPosts;
@@ -36,8 +38,9 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
     }
     @Override public void onBindViewHolder(@NonNull ImageViewHolder holder, int position) {
         PostItem post = posts.get(position);
+        holder.itemView.setOnClickListener(v -> listener.onClick(post));
         holder.imageView.setImageBitmap(post.image);
-        holder.title.setText(post.title);
+        holder.title.setText(post.read ? post.title : "● " + post.title);
         holder.body.setText(post.text);
     }
     @Override public int getItemCount() { return posts.size(); }

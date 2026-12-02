@@ -18,8 +18,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import android.widget.ImageView;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
     private TextView textView;
@@ -34,6 +37,8 @@ public class MainActivity extends AppCompatActivity {
     private TokenStore tokenStore;
     private List<PostItem> allPosts = new ArrayList<>();
     private ImageAdapter adapter;
+    private final Map<Integer, String> edges = new HashMap<>();
+    private Integer edgeFilter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -100,14 +105,25 @@ public class MainActivity extends AppCompatActivity {
     public void onClickDownload(View view) {
         Api.IO.execute(() -> {
             try {
-                JSONArray posts = new JSONArray(Api.request("GET", "/api_root/Post/", null));
+                JSONArray list = new JSONArray(Api.request("GET", "/api_root/Edge/", null));
+                Map<Integer, String> names = new HashMap<>(), labels = new HashMap<>();
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject e = list.getJSONObject(i);
+                    names.put(e.getInt("id"), e.getString("name"));
+                    labels.put(e.getInt("id"), e.getString("name") + (e.getBoolean("online") ? " (온라인)" : " (오프라인)"));
+                }
+                JSONArray posts = new JSONArray(Api.request("GET", "/api_root/Post/" + (edgeFilter == null ? "" : "?edge=" + edgeFilter), null));
                 List<PostItem> result = new ArrayList<>();
                 for (int i = 0; i < posts.length(); i++) {
                     JSONObject p = posts.getJSONObject(i);
                     byte[] image = Api.bytes(Api.open(p.getString("image")));
-                    result.add(new PostItem(p.getInt("id"), BitmapFactory.decodeByteArray(image, 0, image.length), p.getString("title"), p.getString("text")));
+                    String created = p.getString("created_date");
+                    String meta = names.get(p.getInt("edge")) + ", " + String.format("%.2f", p.getDouble("confidence")) + ", " + created.substring(0, 19).replace('T', ' ');
+                    result.add(new PostItem(p.getInt("id"), p.getInt("edge"), BitmapFactory.decodeByteArray(image, 0, image.length), p.getString("title"), meta, created, p.getBoolean("read")));
                 }
                 runOnUiThread(() -> {
+                    edges.clear();
+                    edges.putAll(labels);
                     allPosts = result;
                     renderPosts();
                 });
@@ -125,14 +141,40 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderPosts() {
-        textView.setText("게시물 " + allPosts.size() + "개");
+        textView.setText("알림 " + allPosts.size() + "개");
         if (adapter == null) {
-            adapter = new ImageAdapter(allPosts);
+            adapter = new ImageAdapter(allPosts, this::showPost);
             RecyclerView r = findViewById(R.id.recyclerView);
             r.setLayoutManager(new LinearLayoutManager(MainActivity.this));
             r.setAdapter(adapter);
         } else {
             adapter.update(allPosts);
         }
+    }
+
+    private void showPost(PostItem post) {
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(post.image);
+        image.setAdjustViewBounds(true);
+        new AlertDialog.Builder(this).setTitle(post.title).setMessage(post.text).setView(image)
+                .setPositiveButton("닫기", null).show();
+        if (!post.read) Api.IO.execute(() -> {
+            try {
+                Api.request("PATCH", "/api_root/Post/" + post.id + "/", "{\"read\": true}");
+                runOnUiThread(() -> onClickDownload(null));
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    public void onClickEdges(View view) {
+        List<Integer> ids = new ArrayList<>(edges.keySet());
+        String[] items = new String[ids.size() + 1];
+        items[0] = "전체 Edge";
+        for (int i = 0; i < ids.size(); i++) items[i + 1] = edges.get(ids.get(i));
+        new AlertDialog.Builder(this).setTitle("Edge").setItems(items, (d, w) -> {
+            edgeFilter = w == 0 ? null : ids.get(w - 1);
+            onClickDownload(null);
+        }).show();
     }
 }
