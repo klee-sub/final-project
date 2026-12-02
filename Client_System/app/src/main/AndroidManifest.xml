@@ -15,6 +15,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PhotoViewer">
         <activity android:name=".PlayerActivity" />
+        <activity android:name=".LiveActivity" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

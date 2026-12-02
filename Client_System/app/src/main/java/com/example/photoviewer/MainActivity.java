@@ -163,6 +163,7 @@ public class MainActivity extends AppCompatActivity {
         image.setAdjustViewBounds(true);
         new AlertDialog.Builder(this).setTitle(post.title).setMessage(post.text).setView(image)
                 .setPositiveButton("닫기", null)
+                .setNegativeButton("원격 접속", (d, w) -> live(post.edge))
                 .setNeutralButton("녹화 보기", (d, w) -> Api.IO.execute(() -> {
                     try {
                         JSONArray list = new JSONArray(Api.request("GET", "/api_root/Recording/?edge=" + post.edge, null));
@@ -196,7 +197,13 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this).setTitle("Edge").setItems(items, (d, w) -> {
             edgeFilter = w == 0 ? null : ids.get(w - 1);
             onClickDownload(null);
+            if (edgeFilter != null) new AlertDialog.Builder(this).setTitle(items[w])
+                    .setPositiveButton("원격 접속", (d2, w2) -> live(edgeFilter)).setNegativeButton("닫기", null).show();
         }).show();
+    }
+
+    private void live(int edge) {
+        startActivity(new Intent(this, LiveActivity.class).putExtra("edge", edge).putExtra("name", edgeNames.get(edge)));
     }
 
     private static int seconds(JSONObject recording, String time) {
