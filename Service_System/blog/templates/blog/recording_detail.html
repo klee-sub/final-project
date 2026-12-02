@@ -1,0 +1,23 @@
+{% extends 'blog/base.html' %}
+{% block content %}
+<h2>{{ recording.edge.name }}</h2>
+<p class="meta">{{ recording.started|date:'Y-m-d H:i:s' }} ~ {{ recording.ended|date:'H:i:s' }}</p>
+<div class="screen"><video id="video" src="{% url 'recording_file' pk=recording.pk %}" controls preload="metadata"></video></div>
+<div class="controls">
+  <button class="btn btn-default btn-sm" data-rate="0.5">0.5x</button>
+  <button class="btn btn-default btn-sm" data-rate="1">1x</button>
+  <button class="btn btn-default btn-sm" data-rate="2">2x</button>
+  <button class="btn btn-default btn-sm" data-rate="4">4x</button>
+</div>
+<h4>알림</h4>
+{% for alert in alerts %}
+<p><a href="#" data-seek="{{ alert.offset }}">{{ alert.created_date|date:'H:i:s' }}</a> {{ alert.title }} <span class="meta">{{ alert.confidence|floatformat:2 }}</span></p>
+{% empty %}<p class="meta">이 구간의 알림이 없습니다.</p>{% endfor %}
+<script>
+const video = document.getElementById('video');
+const t = new URLSearchParams(location.search).get('t');
+if (t) video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, {once: true});
+document.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { video.playbackRate = b.dataset.rate; });
+document.querySelectorAll('[data-seek]').forEach(a => a.onclick = e => { e.preventDefault(); video.currentTime = a.dataset.seek; video.play(); });
+</script>
+{% endblock %}

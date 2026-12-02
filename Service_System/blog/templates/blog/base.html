@@ -12,6 +12,7 @@
   {% if user.is_authenticated %}
   <form method="post" action="{% url 'logout' %}" class="top-menu">{% csrf_token %}<button type="submit">로그아웃</button></form>
   <a href="{% url 'edge_list' %}" class="top-menu">Edge</a>
+  <a href="{% url 'recording_list' %}" class="top-menu">녹화</a>
   <a href="{% url 'post_list' %}" class="top-menu">알림</a>
   {% endif %}
   <h1><a href="/">KHU Remote Desktop</a></h1>

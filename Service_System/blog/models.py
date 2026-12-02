@@ -40,3 +40,9 @@ class Post(models.Model):
         self.save()
     def __str__(self):
         return self.title
+
+class Recording(models.Model):
+    edge = models.ForeignKey(Edge, on_delete=models.CASCADE, related_name='recordings')
+    file = models.FileField(upload_to='recordings/%Y/%m/%d/')
+    started = models.DateTimeField()
+    ended = models.DateTimeField()
