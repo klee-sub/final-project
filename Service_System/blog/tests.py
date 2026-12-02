@@ -39,8 +39,17 @@ class PostTests(APITestCase):
     def test_list_and_detail(self):
         post = Post.objects.create(edge=self.edge, title='crash', image='images/test.jpg', published_date=timezone.now())
         self.assertEqual(self.client.get(reverse('post-list')).data[0]['title'], post.title)
+        self.assertEqual(self.client.get(reverse('post_list')).status_code, status.HTTP_302_FOUND)
+        self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse('post_list')), post.title)
         self.assertContains(self.client.get(reverse('post_detail', args=[post.pk])), post.title)
+        self.assertTrue(Post.objects.get().read)
+        self.assertContains(self.client.get(reverse('edge_list')), self.edge.name)
+        self.assertContains(self.client.get(reverse('edge_live', args=[self.edge.pk])), self.edge.name)
+        self.client.force_login(self.edge_user)
+        self.assertNotContains(self.client.get(reverse('post_list')), post.title)
+        self.assertEqual(self.client.get(reverse('post_detail', args=[post.pk])).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(reverse('edge_live', args=[self.edge.pk])).status_code, status.HTTP_404_NOT_FOUND)
 
     def test_publish_and_string(self):
         post = Post.objects.create(edge=self.edge, title='crash', image='images/test.jpg')

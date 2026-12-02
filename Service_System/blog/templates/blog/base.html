@@ -1,1 +1,23 @@
-{% load static %}<!DOCTYPE html><html><head><title>Photo Blog</title><link rel="stylesheet" href="//maxcdn.bootstrapcdn.com/bootstrap/3.2.0/css/bootstrap.min.css"><link rel="stylesheet" href="{% static 'css/blog.css' %}"></head><body><div class="page-header"><a href="/" class="top-menu">홈</a>{% if not user.is_authenticated %}<a href="{% url 'login' %}" class="top-menu">로그인</a>{% endif %}<h1><a href="/">Photo Blog</a></h1></div><div class="content container"><div class="row"><div class="col-md-8">{% block content %}{% endblock %}</div></div></div></body></html>
+{% load static %}<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KHU Remote Desktop</title>
+<link rel="stylesheet" href="//maxcdn.bootstrapcdn.com/bootstrap/3.2.0/css/bootstrap.min.css">
+<link rel="stylesheet" href="{% static 'css/blog.css' %}">
+</head>
+<body>
+<div class="page-header">
+  {% if user.is_authenticated %}
+  <form method="post" action="{% url 'logout' %}" class="top-menu">{% csrf_token %}<button type="submit">로그아웃</button></form>
+  <a href="{% url 'edge_list' %}" class="top-menu">Edge</a>
+  <a href="{% url 'post_list' %}" class="top-menu">알림</a>
+  {% endif %}
+  <h1><a href="/">KHU Remote Desktop</a></h1>
+</div>
+<div class="content container">
+  <div class="row"><div class="col-md-8">{% block content %}{% endblock %}</div></div>
+</div>
+</body>
+</html>

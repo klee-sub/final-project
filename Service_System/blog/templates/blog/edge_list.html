@@ -1,0 +1,17 @@
+{% extends 'blog/base.html' %}
+{% block content %}
+<table class="table">
+  <thead><tr><th>이름</th><th>상태</th><th>최근 접속</th><th>알림</th><th></th></tr></thead>
+  <tbody>
+  {% for edge in edges %}
+  <tr>
+    <td>{{ edge.name }}</td>
+    <td><span class="status{% if edge.online %} online{% endif %}">{% if edge.online %}온라인{% else %}오프라인{% endif %}</span></td>
+    <td>{{ edge.last_seen|date:'Y-m-d H:i:s'|default:'-' }}</td>
+    <td><a href="{% url 'post_list' %}?edge={{ edge.pk }}">{{ edge.alerts }}</a>{% if edge.last_alert %} <span class="meta">({{ edge.last_alert|date:'m-d H:i' }})</span>{% endif %}</td>
+    <td><a href="{% url 'edge_live' pk=edge.pk %}" class="btn btn-default btn-xs">원격 접속</a></td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="meta">등록된 Edge가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

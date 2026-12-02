@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
@@ -7,6 +8,9 @@ class Edge(models.Model):
     owner = models.ForeignKey('auth.User', on_delete=models.CASCADE, related_name='edges')
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='edge')
     last_seen = models.DateTimeField(blank=True, null=True)
+    @property
+    def online(self):
+        return self.last_seen is not None and timezone.now() - self.last_seen < timedelta(seconds=30)
     def __str__(self):
         return self.name
 
