@@ -259,7 +259,7 @@ def run(
 
                 # Write results
                 for *xyxy, conf, cls in reversed(det):
-                    detected[int(cls)] = 1
+                    detected[int(cls)] = max(detected[int(cls)], float(conf))
                     c = int(cls)  # integer class
                     label = names[c]
                     confidence = float(conf)
