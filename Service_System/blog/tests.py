@@ -12,7 +12,7 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Edge, Post, Recording
+from .models import Edge, Post, Recording, Session
 
 
 def jpeg():
@@ -65,6 +65,40 @@ class PostTests(APITestCase):
         self.assertEqual(self.client.get(reverse('post-list')).data, [])
         self.assertEqual(self.client.get(reverse('recording-list')).data, [])
         self.assertEqual(self.client.patch(reverse('post-detail', args=[post.pk]), {'read': False}).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_signaling(self):
+        ice = [{'urls': ['stun:stun.cloudflare.com:3478']}]
+        self.client.force_authenticate(self.owner)
+        sid = self.client.post(reverse('session-list'), {'edge': self.edge.pk}).data['id']
+        self.assertEqual(self.client.put(reverse('session-answer', args=[sid]), {'sdp': 'a'}).status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.client.force_authenticate(self.edge_user)
+        self.assertEqual([s['id'] for s in self.client.get(reverse('edge_poll')).data], [sid])
+        self.assertIsNotNone(Edge.objects.get().last_seen)
+        self.assertEqual(self.client.put(reverse('session-offer', args=[sid]), {'sdp': 'o'}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+        self.client.put(reverse('session-offer', args=[sid]), {'sdp': 'o', 'ice_servers': ice}, format='json')
+
+        self.client.force_authenticate(self.owner)
+        data = self.client.get(reverse('session-detail', args=[sid])).data
+        self.assertEqual((data['state'], data['offer_sdp'], data['ice_servers']), ('offered', 'o', ice))
+        self.client.put(reverse('session-answer', args=[sid]), {'sdp': 'a'})
+
+        self.client.force_authenticate(self.edge_user)
+        self.assertEqual(self.client.get(reverse('session-detail', args=[sid])).data['answer_sdp'], 'a')
+        self.client.patch(reverse('session-detail', args=[sid]), {'state': 'connected'})
+        self.assertEqual(Session.objects.get().ice_servers, None)
+
+        self.client.force_authenticate(self.owner)
+        sid2 = self.client.post(reverse('session-list'), {'edge': self.edge.pk}).data['id']
+        self.assertEqual(Session.objects.get(pk=sid).state, 'closed')
+        Session.objects.filter(pk=sid2).update(updated=timezone.now() - timedelta(seconds=31))
+        self.assertEqual(self.client.get(reverse('session-detail', args=[sid2])).data['state'], 'failed')
+
+        other = get_user_model().objects.create_user(username='other-5682')
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(reverse('session-list'), {'edge': self.edge.pk}).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.get(reverse('session-detail', args=[sid2])).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(reverse('edge_poll')).status_code, status.HTTP_403_FORBIDDEN)
 
     def test_list_and_detail(self):
         post = Post.objects.create(edge=self.edge, title='crash', image='images/test.jpg', published_date=timezone.now())
