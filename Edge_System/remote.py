@@ -1,6 +1,9 @@
 import asyncio
 import json
 import os
+import tempfile
+import time
+from datetime import datetime
 
 import av
 import mss
@@ -13,6 +16,7 @@ SERVER = os.environ['SERVER_URL'] + '/api_root'
 HEADERS = {'Authorization': 'Token ' + os.environ['SERVER_TOKEN']}
 KEYS = {'escape': 'esc', 'control': 'ctrl', 'meta': 'cmd', ' ': 'space', 'arrowup': 'up', 'arrowdown': 'down',
         'arrowleft': 'left', 'arrowright': 'right', 'pageup': 'page_up', 'pagedown': 'page_down'}
+RECORD_SECONDS, RECORD_FPS = 600, 5
 
 screen = mss.MSS()
 monitor = screen.monitors[1]
@@ -100,7 +104,32 @@ async def serve(sid):
     await pc.close()
 
 
-async def main():
+def record_segment(path):
+    out = av.open(path, 'w', format='mp4', options={'movflags': 'frag_keyframe+empty_moov+default_base_moof'})
+    stream = out.add_stream('libx264', rate=RECORD_FPS)
+    stream.width, stream.height, stream.pix_fmt = 1280, monitor['height'] * 1280 // monitor['width'] // 2 * 2, 'yuv420p'
+    start = time.time()
+    for n in range(RECORD_SECONDS * RECORD_FPS):
+        time.sleep(max(0, start + n / RECORD_FPS - time.time()))
+        frame = av.VideoFrame.from_ndarray(grab(), format='bgr24').reformat(stream.width, stream.height, 'yuv420p')
+        frame.pts = n
+        out.mux(stream.encode(frame))
+    out.mux(stream.encode())
+    out.close()
+
+
+async def record():
+    while True:
+        started = datetime.now().astimezone().isoformat()
+        fd, path = tempfile.mkstemp(suffix='.mp4')
+        os.close(fd)
+        await asyncio.to_thread(record_segment, path)
+        with open(path, 'rb') as f:
+            api('POST', '/Recording/', data={'started': started, 'ended': datetime.now().astimezone().isoformat()}, files={'file': f})
+        os.remove(path)
+
+
+async def signal():
     task, current = None, None
     while True:
         for s in api('GET', '/edge/poll/'):
@@ -110,6 +139,10 @@ async def main():
                 task.cancel()
             task, current = asyncio.create_task(serve(s['id'])), s['id']
         await asyncio.sleep(2)
+
+
+async def main():
+    await asyncio.gather(signal(), record())
 
 
 if __name__ == '__main__':
