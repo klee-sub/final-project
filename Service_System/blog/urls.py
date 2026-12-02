@@ -12,6 +12,7 @@ router.register('Session', views.Sessions)
 urlpatterns = [
     path('', views.post_list, name='post_list'),
     path('post/<int:pk>/', views.post_detail, name='post_detail'),
+    path('post/<int:pk>/image/', views.post_image, name='post_image'),
     path('edges/', views.edge_list, name='edge_list'),
     path('recordings/', views.recording_list, name='recording_list'),
     path('recordings/<int:pk>/', views.recording_detail, name='recording_detail'),

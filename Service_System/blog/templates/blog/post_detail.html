@@ -2,7 +2,7 @@
 {% block content %}
 <h2>{{ post.title }}</h2>
 <p class="meta">{{ post.edge.name }}, 신뢰도 {{ post.confidence|floatformat:2 }}, {{ post.created_date|date:'Y-m-d H:i:s' }}</p>
-<img src="{{ post.image.url }}" class="img-responsive capture" alt="{{ post.title }}">
+<img src="{% url 'post_image' pk=post.pk %}" class="img-responsive capture" alt="{{ post.title }}">
 {% if post.text %}<p>{{ post.text|linebreaksbr }}</p>{% endif %}
 <p><a href="{% url 'edge_live' pk=post.edge.pk %}" class="btn btn-primary">원격 접속</a> {% if recording %}<a href="{% url 'recording_detail' pk=recording.pk %}?t={{ offset }}" class="btn btn-default">녹화 보기</a> {% endif %}<a href="{% url 'post_list' %}" class="btn btn-link">알림 목록</a></p>
 {% endblock %}

@@ -7,6 +7,10 @@ class PostSerializer(serializers.ModelSerializer):
         model = Post
         fields = ('id', 'edge', 'title', 'text', 'confidence', 'read', 'created_date', 'published_date', 'image')
         read_only_fields = ('edge',)
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data['image'] = self.context['request'].build_absolute_uri(reverse('post_image', args=[obj.pk]))
+        return data
 
 class EdgeSerializer(serializers.ModelSerializer):
     class Meta:

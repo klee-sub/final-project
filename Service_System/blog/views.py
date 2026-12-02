@@ -64,6 +64,11 @@ def recording_detail(request, pk):
     return render(request, 'blog/recording_detail.html', {'recording': recording, 'alerts': alerts})
 
 @api_view(['GET'])
+def post_image(request, pk):
+    post = get_object_or_404(Post, Q(edge__owner=request.user) | Q(edge__user=request.user), pk=pk)
+    return FileResponse(post.image.open('rb'))
+
+@api_view(['GET'])
 def recording_file(request, pk):
     recording = get_object_or_404(Recording, pk=pk, edge__owner=request.user)
     f, size = recording.file.open('rb'), recording.file.size

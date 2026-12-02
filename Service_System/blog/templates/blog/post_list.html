@@ -10,7 +10,7 @@
 </form>
 {% for post in posts %}
 <a href="{% url 'post_detail' pk=post.pk %}" class="alert-item{% if not post.read %} unread{% endif %}">
-  <img src="{{ post.image.url }}" alt="{{ post.title }}">
+  <img src="{% url 'post_image' pk=post.pk %}" alt="{{ post.title }}">
   <div>
     <strong>{{ post.title }}</strong>
     <div class="meta">{{ post.edge.name }}, {{ post.confidence|floatformat:2 }}, {{ post.created_date|date:'Y-m-d H:i:s' }}</div>

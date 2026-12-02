@@ -36,7 +36,13 @@ class PostTests(APITestCase):
             'image': jpeg(),
         }, format='multipart')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-        self.assertEqual(Post.objects.get().edge, self.edge)
+        post = Post.objects.get()
+        self.assertEqual(post.edge, self.edge)
+        self.assertTrue(response.data['image'].endswith(reverse('post_image', args=[post.pk])))
+        self.assertEqual(self.client.get(response.data['image']).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get('/media/' + post.image.name).status_code, status.HTTP_404_NOT_FOUND)
+        self.client.force_authenticate(get_user_model().objects.create_user(username='other-5682'))
+        self.assertEqual(self.client.get(response.data['image']).status_code, status.HTTP_404_NOT_FOUND)
 
     def test_api(self):
         post = Post.objects.create(edge=self.edge, title='crash', image='images/test.jpg')
