@@ -17,6 +17,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import android.widget.ImageView;
@@ -62,6 +64,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startClient() {
+        if (!FirebaseApp.getApps(this).isEmpty()) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 0);
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(PushService::register);
+        }
         onClickDownload(null);
         pollingHandler.removeCallbacks(pollingTask);
         pollingHandler.postDelayed(pollingTask, 10000);
