@@ -1,4 +1,4 @@
-from blog.models import Edge, Post, Recording
+from blog.models import Edge, Post, Recording, Session
 from django.urls import reverse
 from rest_framework import serializers
 
@@ -22,3 +22,13 @@ class RecordingSerializer(serializers.ModelSerializer):
         extra_kwargs = {'file': {'write_only': True}}
     def get_url(self, obj):
         return self.context['request'].build_absolute_uri(reverse('recording_file', args=[obj.pk]))
+
+class SessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Session
+        fields = ('id', 'edge', 'state', 'offer_sdp', 'answer_sdp', 'ice_servers', 'created', 'updated')
+        read_only_fields = ('state', 'offer_sdp', 'answer_sdp', 'ice_servers')
+    def validate_edge(self, edge):
+        if edge.owner != self.context['request'].user:
+            raise serializers.ValidationError('내 Edge가 아닙니다.')
+        return edge

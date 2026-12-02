@@ -7,6 +7,7 @@ router = routers.DefaultRouter()
 router.register('Post', views.BlogImages)
 router.register('Edge', views.Edges)
 router.register('Recording', views.Recordings)
+router.register('Session', views.Sessions)
 
 urlpatterns = [
     path('', views.post_list, name='post_list'),
@@ -18,5 +19,6 @@ urlpatterns = [
     path('edges/<int:pk>/live/', views.edge_live, name='edge_live'),
     path('login/', auth_views.LoginView.as_view(template_name='blog/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(next_page='/'), name='logout'),
+    path('api_root/edge/poll/', views.edge_poll, name='edge_poll'),
     path('api_root/', include(router.urls)),
 ]

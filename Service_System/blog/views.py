@@ -4,12 +4,16 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import render, get_object_or_404
+from datetime import timedelta
+
 from django.db.models import Q
-from rest_framework import viewsets
-from rest_framework.decorators import api_view
-from rest_framework.exceptions import PermissionDenied
-from .models import Edge, Post, Recording
-from .serializers import EdgeSerializer, PostSerializer, RecordingSerializer
+from django.utils import timezone
+from rest_framework import mixins, viewsets
+from rest_framework.decorators import action, api_view
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from .models import Edge, Post, Recording, Session
+from .serializers import EdgeSerializer, PostSerializer, RecordingSerializer, SessionSerializer
 
 @login_required
 def post_list(request):
@@ -114,3 +118,60 @@ class Recordings(viewsets.ModelViewSet):
         return recordings
     def perform_create(self, serializer):
         serializer.save(edge=edge_of(self.request.user))
+
+def required(request, name):
+    if request.data.get(name) is None:
+        raise ValidationError(f'{name}가 필요합니다.')
+    return request.data[name]
+
+def expire_sessions():
+    now = timezone.now()
+    Session.objects.filter(state='requested', updated__lt=now - timedelta(seconds=30)).update(state='failed', ice_servers=None)
+    Session.objects.filter(state__in=['offered', 'answered'], updated__lt=now - timedelta(seconds=60)).update(state='failed', ice_servers=None)
+
+@api_view(['GET'])
+def edge_poll(request):
+    edge = edge_of(request.user)
+    edge.last_seen = timezone.now()
+    edge.save(update_fields=['last_seen'])
+    expire_sessions()
+    return Response(SessionSerializer(edge.sessions.filter(state='requested'), many=True).data)
+
+class Sessions(mixins.CreateModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    queryset = Session.objects.all()
+    serializer_class = SessionSerializer
+    def get_queryset(self):
+        expire_sessions()
+        user = self.request.user
+        return Session.objects.filter(Q(user=user) | Q(edge__user=user))
+    def perform_create(self, serializer):
+        edge = serializer.validated_data['edge']
+        edge.sessions.exclude(state__in=['failed', 'closed']).update(state='closed', ice_servers=None)
+        serializer.save(user=self.request.user)
+    def transition(self, request, role, before, after, **fields):
+        session = self.get_object()
+        if request.user != (session.edge.user if role == 'edge' else session.user):
+            raise PermissionDenied()
+        if session.state not in before:
+            raise ValidationError(f'{session.state} 상태에서는 {after}(으)로 바꿀 수 없습니다.')
+        session.state = after
+        for name, value in fields.items():
+            setattr(session, name, value)
+        if after in ('connected', 'failed', 'closed'):
+            session.ice_servers = None
+        session.save()
+        return Response(SessionSerializer(session).data)
+    @action(detail=True, methods=['put'])
+    def offer(self, request, pk=None):
+        return self.transition(request, 'edge', ['requested'], 'offered', offer_sdp=required(request, 'sdp'), ice_servers=required(request, 'ice_servers'))
+    @action(detail=True, methods=['put'])
+    def answer(self, request, pk=None):
+        return self.transition(request, 'user', ['offered'], 'answered', answer_sdp=required(request, 'sdp'))
+    def partial_update(self, request, pk=None):
+        session = self.get_object()
+        after = request.data.get('state')
+        if after not in ('connected', 'failed', 'closed'):
+            raise ValidationError('state는 connected, failed, closed 중 하나입니다.')
+        role = 'edge' if request.user == session.edge.user else 'user'
+        before = ['answered', 'connected'] if after == 'connected' else ['requested', 'offered', 'answered', 'connected']
+        return self.transition(request, role, before, after)
