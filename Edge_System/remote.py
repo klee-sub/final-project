@@ -105,7 +105,7 @@ async def serve(sid):
 
 
 def record_segment(path):
-    out = av.open(path, 'w', format='mp4', options={'movflags': 'frag_keyframe+empty_moov+default_base_moof'})
+    out = av.open(path, 'w', format='mp4', options={'movflags': 'faststart'})
     stream = out.add_stream('libx264', rate=RECORD_FPS)
     stream.width, stream.height, stream.pix_fmt = 1280, monitor['height'] * 1280 // monitor['width'] // 2 * 2, 'yuv420p'
     start = time.time()
