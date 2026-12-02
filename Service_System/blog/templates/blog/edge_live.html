@@ -1,22 +1,30 @@
 {% extends 'blog/base.html' %}
+{% load static %}
 {% block content %}
 <h2>{{ edge.name }}</h2>
 <p class="meta">상태: <span id="state">연결 대기</span></p>
-<div class="screen"><video id="video" autoplay playsinline muted></video></div>
+<div class="screen"><video id="video" autoplay playsinline muted tabindex="0"></video></div>
 <div class="controls">
   <button class="btn btn-primary" id="connect">연결</button>
   <button class="btn btn-default" id="disconnect" disabled>종료</button>
 </div>
 <div class="controls">
-  <button class="btn btn-default btn-sm" disabled>Esc</button>
-  <button class="btn btn-default btn-sm" disabled>Tab</button>
-  <button class="btn btn-default btn-sm" disabled>Enter</button>
-  <button class="btn btn-default btn-sm" disabled>Ctrl+C</button>
-  <button class="btn btn-default btn-sm" disabled>Ctrl+V</button>
-  <button class="btn btn-default btn-sm" disabled>Alt+Tab</button>
+  <button class="btn btn-default btn-sm" data-keys="esc" disabled>Esc</button>
+  <button class="btn btn-default btn-sm" data-keys="tab" disabled>Tab</button>
+  <button class="btn btn-default btn-sm" data-keys="enter" disabled>Enter</button>
+  <button class="btn btn-default btn-sm" data-keys="ctrl,c" disabled>Ctrl+C</button>
+  <button class="btn btn-default btn-sm" data-keys="ctrl,v" disabled>Ctrl+V</button>
+  <button class="btn btn-default btn-sm" data-keys="alt,tab" disabled>Alt+Tab</button>
 </div>
-<form class="form-inline controls">
+<form class="form-inline controls" id="text">
   <input class="form-control" placeholder="텍스트 입력" disabled>
   <button class="btn btn-default" disabled>전송</button>
 </form>
+<form class="form-inline controls" id="nl">
+  <input class="form-control" placeholder="자연어 명령" disabled>
+  <button class="btn btn-default" disabled>실행</button>
+</form>
+<p class="meta" id="nl-status"></p>
+<script>const LIVE = {edge: {{ edge.pk }}, csrf: '{{ csrf_token }}'};</script>
+<script src="{% static 'js/live.js' %}"></script>
 {% endblock %}
