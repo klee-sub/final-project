@@ -5,6 +5,8 @@ from django.contrib.auth import views as auth_views
 
 router = routers.DefaultRouter()
 router.register('Post', views.BlogImages)
+router.register('Edge', views.Edges)
+router.register('Recording', views.Recordings)
 
 urlpatterns = [
     path('', views.post_list, name='post_list'),

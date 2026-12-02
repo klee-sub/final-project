@@ -4,9 +4,12 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import render, get_object_or_404
+from django.db.models import Q
 from rest_framework import viewsets
+from rest_framework.decorators import api_view
+from rest_framework.exceptions import PermissionDenied
 from .models import Edge, Post, Recording
-from .serializers import PostSerializer
+from .serializers import EdgeSerializer, PostSerializer, RecordingSerializer
 
 @login_required
 def post_list(request):
@@ -56,7 +59,7 @@ def recording_detail(request, pk):
         alert.offset = int((alert.created_date - recording.started).total_seconds())
     return render(request, 'blog/recording_detail.html', {'recording': recording, 'alerts': alerts})
 
-@login_required
+@api_view(['GET'])
 def recording_file(request, pk):
     recording = get_object_or_404(Recording, pk=pk, edge__owner=request.user)
     f, size = recording.file.open('rb'), recording.file.size
@@ -73,8 +76,41 @@ def recording_file(request, pk):
     response['Accept-Ranges'] = 'bytes'
     return response
 
+def edge_of(user):
+    if not hasattr(user, 'edge'):
+        raise PermissionDenied('Edge 계정만 업로드할 수 있습니다.')
+    return user.edge
+
 class BlogImages(viewsets.ModelViewSet):
-    queryset = Post.objects.order_by('-published_date', '-id')
+    queryset = Post.objects.all()
     serializer_class = PostSerializer
+    def get_queryset(self):
+        user = self.request.user
+        posts = Post.objects.filter(Q(edge__owner=user) | Q(edge__user=user)).order_by('-created_date')
+        if self.request.query_params.get('edge'):
+            posts = posts.filter(edge_id=self.request.query_params['edge'])
+        if self.request.query_params.get('label'):
+            posts = posts.filter(title__icontains=self.request.query_params['label'])
+        return posts
     def perform_create(self, serializer):
-        serializer.save(edge=self.request.user.edge)
+        serializer.save(edge=edge_of(self.request.user))
+
+class Edges(viewsets.ReadOnlyModelViewSet):
+    queryset = Edge.objects.all()
+    serializer_class = EdgeSerializer
+    def get_queryset(self):
+        return Edge.objects.filter(owner=self.request.user)
+
+class Recordings(viewsets.ModelViewSet):
+    queryset = Recording.objects.all()
+    serializer_class = RecordingSerializer
+    def get_queryset(self):
+        user = self.request.user
+        recordings = Recording.objects.filter(Q(edge__owner=user) | Q(edge__user=user)).order_by('-started')
+        if self.request.query_params.get('edge'):
+            recordings = recordings.filter(edge_id=self.request.query_params['edge'])
+        if self.request.query_params.get('date'):
+            recordings = recordings.filter(started__date=self.request.query_params['date'])
+        return recordings
+    def perform_create(self, serializer):
+        serializer.save(edge=edge_of(self.request.user))
