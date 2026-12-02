@@ -67,6 +67,16 @@ def execute(msg):
         typist.type(m['s'])
 
 
+async def command(channel, msg):
+    m = json.loads(msg)
+    status = lambda state, text: channel.send(json.dumps({'t': 'status', 'id': m['id'], 'state': state, 'msg': text}))
+    status('running', m['text'])
+    p = await asyncio.create_subprocess_exec('claude', '-p', m['text'], '--allowedTools', 'Bash', 'Read',
+                                             cwd=os.path.expanduser('~'), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, err = await p.communicate()
+    status('done' if p.returncode == 0 else 'error', (out if p.returncode == 0 else err).decode().strip()[-500:])
+
+
 def ice_servers():
     r = requests.post(
         f"https://rtc.live.cloudflare.com/v1/turn/keys/{os.environ['CF_REALTIME_APP_ID']}/credentials/generate-ice-servers",
@@ -84,6 +94,8 @@ async def serve(sid):
     transceiver = pc.addTransceiver(ScreenTrack(), direction='sendonly')
     transceiver.setCodecPreferences([c for c in RTCRtpSender.getCapabilities('video').codecs if c.mimeType == 'video/H264'])
     pc.createDataChannel('input').on('message', execute)
+    nl = pc.createDataChannel('nl')
+    nl.on('message', lambda msg: asyncio.ensure_future(command(nl, msg)))
     done = asyncio.Event()
 
     @pc.on('connectionstatechange')
