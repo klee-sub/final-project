@@ -4,15 +4,17 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import render, get_object_or_404
+import os
 from datetime import timedelta
 
+import requests
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from .models import Edge, Post, Recording, Session
+from .models import Device, Edge, Post, Recording, Session
 from .serializers import EdgeSerializer, PostSerializer, RecordingSerializer, SessionSerializer
 
 @login_required
@@ -90,6 +92,31 @@ def edge_of(user):
         raise PermissionDenied('Edge 계정만 업로드할 수 있습니다.')
     return user.edge
 
+def fcm():
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+    creds = service_account.Credentials.from_service_account_file(
+        os.environ['FIREBASE_CREDENTIALS'], scopes=['https://www.googleapis.com/auth/firebase.messaging'])
+    return AuthorizedSession(creds), creds.project_id
+
+def push(post):
+    if not os.environ.get('FIREBASE_CREDENTIALS'):
+        return
+    session, project = fcm()
+    for device in post.edge.owner.devices.all():
+        message = {'token': device.token, 'notification': {'title': post.title, 'body': post.edge.name}, 'data': {'post': str(post.pk)}}
+        try:
+            r = session.post(f'https://fcm.googleapis.com/v1/projects/{project}/messages:send', json={'message': message}, timeout=10)
+        except requests.RequestException:
+            continue
+        if r.status_code == 404:
+            device.delete()
+
+@api_view(['POST'])
+def device_register(request):
+    Device.objects.update_or_create(token=required(request, 'token'), defaults={'user': request.user})
+    return Response(status=201)
+
 class BlogImages(viewsets.ModelViewSet):
     queryset = Post.objects.all()
     serializer_class = PostSerializer
@@ -102,7 +129,7 @@ class BlogImages(viewsets.ModelViewSet):
             posts = posts.filter(title__icontains=self.request.query_params['label'])
         return posts
     def perform_create(self, serializer):
-        serializer.save(edge=edge_of(self.request.user))
+        push(serializer.save(edge=edge_of(self.request.user)))
 
 class Edges(viewsets.ReadOnlyModelViewSet):
     queryset = Edge.objects.all()

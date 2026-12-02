@@ -1,10 +1,13 @@
 import io
+import os
 import tempfile
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from unittest import mock
+
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +15,7 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Edge, Post, Recording, Session
+from .models import Device, Edge, Post, Recording, Session
 
 
 def jpeg():
@@ -71,6 +74,22 @@ class PostTests(APITestCase):
         self.assertEqual(self.client.get(reverse('post-list')).data, [])
         self.assertEqual(self.client.get(reverse('recording-list')).data, [])
         self.assertEqual(self.client.patch(reverse('post-detail', args=[post.pk]), {'read': False}).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_push(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.post(reverse('device_register'), {'token': 't1'}).status_code, status.HTTP_201_CREATED)
+        self.client.post(reverse('device_register'), {'token': 't1'})
+        self.assertEqual(Device.objects.get().user, self.owner)
+
+        session = mock.Mock()
+        session.post.return_value.status_code = 404
+        self.client.force_authenticate(self.edge_user)
+        with mock.patch.dict(os.environ, {'FIREBASE_CREDENTIALS': 'key.json'}), mock.patch('blog.views.fcm', return_value=(session, 'proj')):
+            self.client.post(reverse('post-list'), {'title': 'crash', 'image': jpeg()}, format='multipart')
+        url, = session.post.call_args.args
+        message = session.post.call_args.kwargs['json']['message']
+        self.assertEqual((url, message['token'], message['notification']['title']), ('https://fcm.googleapis.com/v1/projects/proj/messages:send', 't1', 'crash'))
+        self.assertFalse(Device.objects.exists())
 
     def test_signaling(self):
         ice = [{'urls': ['stun:stun.cloudflare.com:3478']}]

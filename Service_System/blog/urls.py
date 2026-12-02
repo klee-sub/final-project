@@ -21,5 +21,6 @@ urlpatterns = [
     path('login/', auth_views.LoginView.as_view(template_name='blog/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(next_page='/'), name='logout'),
     path('api_root/edge/poll/', views.edge_poll, name='edge_poll'),
+    path('api_root/device/', views.device_register, name='device_register'),
     path('api_root/', include(router.urls)),
 ]
