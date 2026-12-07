@@ -1,6 +1,8 @@
 package com.example.photoviewer;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.EditText;
@@ -33,7 +35,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 public class LiveActivity extends AppCompatActivity {
-    private static final String[][] KEYS = {{"Esc", "esc"}, {"Tab", "tab"}, {"Enter", "enter"}, {"Ctrl+C", "ctrl,c"}, {"Ctrl+V", "ctrl,v"}, {"Alt+Tab", "alt,tab"}};
+    private static final String[][][] KEYS = {
+            {{"Esc", "esc"}, {"Tab", "tab"}, {"Enter", "enter"}, {"Ctrl+C", "ctrl,c"}, {"Ctrl+V", "ctrl,v"}, {"Alt+Tab", "alt,tab"}},
+            {{"Bksp", "backspace"}, {"Del", "delete"}, {"←", "arrowleft"}, {"↑", "arrowup"}, {"↓", "arrowdown"}, {"→", "arrowright"}}};
     private final EglBase egl = EglBase.create();
     private PeerConnectionFactory factory;
     private PeerConnection pc;
@@ -42,6 +46,13 @@ public class LiveActivity extends AppCompatActivity {
     private SurfaceViewRenderer video;
     private TextView state;
     private float lastX, lastY, downX, downY;
+    private boolean moved, dragging;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable click = () -> send(input, json("t", "click", "btn", "left", "n", 1));
+    private final Runnable hold = () -> {
+        dragging = true;
+        send(input, json("t", "down", "btn", "left"));
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,16 +70,20 @@ public class LiveActivity extends AppCompatActivity {
         findViewById(R.id.disconnect).setOnClickListener(v -> close("closed", "연결 종료"));
         findViewById(R.id.touchpad).setOnTouchListener((v, e) -> touch(e));
         LinearLayout keys = findViewById(R.id.keys);
-        for (String[] k : KEYS) {
-            Button b = new Button(this);
-            b.setText(k[0]);
-            b.setAllCaps(false);
-            b.setTextSize(12);
-            b.setOnClickListener(v -> {
-                String[] parts = k[1].split(",");
-                send(input, parts.length > 1 ? json("t", "combo", "keys", new JSONArray(List.of(parts))) : json("t", "key", "key", parts[0]));
-            });
-            keys.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        for (String[][] row : KEYS) {
+            LinearLayout line = new LinearLayout(this);
+            keys.addView(line);
+            for (String[] k : row) {
+                Button b = new Button(this);
+                b.setText(k[0]);
+                b.setAllCaps(false);
+                b.setTextSize(12);
+                b.setOnClickListener(v -> {
+                    String[] parts = k[1].split(",");
+                    send(input, parts.length > 1 ? json("t", "combo", "keys", new JSONArray(List.of(parts))) : json("t", "key", "key", parts[0]));
+                });
+                line.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            }
         }
         EditText text = findViewById(R.id.text), command = findViewById(R.id.nl);
         findViewById(R.id.send).setOnClickListener(v -> {
@@ -103,8 +118,14 @@ public class LiveActivity extends AppCompatActivity {
             case MotionEvent.ACTION_DOWN:
                 downX = lastX = x;
                 downY = lastY = y;
+                moved = dragging = false;
+                handler.postDelayed(hold, 400);
                 break;
             case MotionEvent.ACTION_MOVE:
+                if (Math.hypot(x - downX, y - downY) > 10) {
+                    moved = true;
+                    handler.removeCallbacks(hold);
+                }
                 if (e.getPointerCount() > 1) {
                     if (Math.abs(y - lastY) > 20) send(input, json("t", "scroll", "dy", y > lastY ? -1 : 1));
                     else return true;
@@ -115,7 +136,15 @@ public class LiveActivity extends AppCompatActivity {
                 lastY = y;
                 break;
             case MotionEvent.ACTION_UP:
-                if (Math.hypot(x - downX, y - downY) < 10) send(input, json("t", "click", "btn", "left", "n", 1));
+                handler.removeCallbacks(hold);
+                if (dragging) {
+                    send(input, json("t", "up", "btn", "left"));
+                } else if (!moved && handler.hasCallbacks(click)) {
+                    handler.removeCallbacks(click);
+                    send(input, json("t", "click", "btn", "left", "n", 2));
+                } else if (!moved) {
+                    handler.postDelayed(click, 250);
+                }
                 break;
         }
         return true;
