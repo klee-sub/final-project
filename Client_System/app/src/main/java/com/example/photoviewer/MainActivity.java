@@ -1,7 +1,9 @@
 package com.example.photoviewer;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.net.Uri;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +25,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import android.widget.ImageView;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private ImageAdapter adapter;
     private final Map<Integer, String> edges = new HashMap<>(), edgeNames = new HashMap<>();
     private Integer edgeFilter;
+    private String labelFilter, recordingDate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,9 +126,10 @@ public class MainActivity extends AppCompatActivity {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject e = list.getJSONObject(i);
                     names.put(e.getInt("id"), e.getString("name"));
-                    labels.put(e.getInt("id"), e.getString("name") + (e.getBoolean("online") ? " (온라인)" : " (오프라인)"));
+                    String last = e.isNull("last_alert") ? "" : ", 최근 " + e.getString("last_alert").substring(5, 16).replace('T', ' ');
+                    labels.put(e.getInt("id"), e.getString("name") + (e.getBoolean("online") ? " (온라인)" : " (오프라인)") + "\n알림 " + e.getInt("alerts") + last);
                 }
-                JSONArray posts = new JSONArray(Api.request("GET", "/api_root/Post/" + (edgeFilter == null ? "" : "?edge=" + edgeFilter), null));
+                JSONArray posts = new JSONArray(Api.request("GET", query("/api_root/Post/", "label", labelFilter), null));
                 List<PostItem> result = new ArrayList<>();
                 for (int i = 0; i < posts.length(); i++) {
                     JSONObject p = posts.getJSONObject(i);
@@ -240,16 +245,44 @@ public class MainActivity extends AppCompatActivity {
     public void onClickRecordings(View view) {
         Api.IO.execute(() -> {
             try {
-                JSONArray list = new JSONArray(Api.request("GET", "/api_root/Recording/" + (edgeFilter == null ? "" : "?edge=" + edgeFilter), null));
+                JSONArray list = new JSONArray(Api.request("GET", query("/api_root/Recording/", "date", recordingDate), null));
                 String[] items = new String[list.length()];
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject r = list.getJSONObject(i);
                     items[i] = edgeNames.get(r.getInt("edge")) + ", " + r.getString("started").substring(0, 19).replace('T', ' ');
                 }
-                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("녹화").setItems(items, (d, w) -> play(list.optJSONObject(w), 0)).show());
+                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(recordingDate == null ? "녹화" : "녹화 " + recordingDate)
+                        .setItems(items, (d, w) -> play(list.optJSONObject(w), 0))
+                        .setNeutralButton("날짜 선택", (d, w) -> new DatePickerDialog(this, (p, y, m, day) -> {
+                            recordingDate = String.format("%04d-%02d-%02d", y, m + 1, day);
+                            onClickRecordings(null);
+                        }, LocalDate.now().getYear(), LocalDate.now().getMonthValue() - 1, LocalDate.now().getDayOfMonth()).show())
+                        .setNegativeButton("전체 날짜", (d, w) -> {
+                            recordingDate = null;
+                            onClickRecordings(null);
+                        }).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
             }
         });
+    }
+
+    private String query(String path, String key, String value) {
+        Uri.Builder b = Uri.parse(path).buildUpon();
+        if (edgeFilter != null) b.appendQueryParameter("edge", edgeFilter.toString());
+        if (value != null) b.appendQueryParameter(key, value);
+        return b.toString();
+    }
+
+    public void onClickSearch(View view) {
+        EditText input = new EditText(this);
+        input.setHint("탐지 클래스");
+        input.setText(labelFilter);
+        new AlertDialog.Builder(this).setTitle("검색").setView(input)
+                .setPositiveButton("검색", (d, w) -> {
+                    String text = input.getText().toString().trim();
+                    labelFilter = text.isEmpty() ? null : text;
+                    onClickDownload(null);
+                }).setNegativeButton("취소", null).show();
     }
 }

@@ -4,6 +4,7 @@
         <Button android:id="@+id/btn_load" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:onClick="onClickDownload" android:text="동기화" />
         <Button android:id="@+id/btn_edges" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:onClick="onClickEdges" android:text="Edge" />
         <Button android:id="@+id/btn_recordings" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:onClick="onClickRecordings" android:text="녹화" />
+        <Button android:id="@+id/btn_search" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:onClick="onClickSearch" android:text="검색" />
         <Button android:id="@+id/btn_login" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.7" android:onClick="onClickLogin" android:text="로그인" />
     </LinearLayout>
     <TextView android:id="@+id/textView" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="12dp" android:text="알림을 불러오는 중입니다." />
