@@ -89,6 +89,7 @@ class PostTests(APITestCase):
         url, = session.post.call_args.args
         message = session.post.call_args.kwargs['json']['message']
         self.assertEqual((url, message['token'], message['notification']['title']), ('https://fcm.googleapis.com/v1/projects/proj/messages:send', 't1', 'crash'))
+        self.assertEqual((message['data']['edge'], message['data']['name']), (str(self.edge.pk), self.edge.name))
         self.assertFalse(Device.objects.exists())
 
     def test_signaling(self):

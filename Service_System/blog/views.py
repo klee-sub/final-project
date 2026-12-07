@@ -104,7 +104,7 @@ def push(post):
         return
     session, project = fcm()
     for device in post.edge.owner.devices.all():
-        message = {'token': device.token, 'notification': {'title': post.title, 'body': post.edge.name}, 'data': {'post': str(post.pk)}}
+        message = {'token': device.token, 'notification': {'title': post.title, 'body': post.edge.name}, 'data': {'post': str(post.pk), 'edge': str(post.edge.pk), 'name': post.edge.name}}
         try:
             r = session.post(f'https://fcm.googleapis.com/v1/projects/{project}/messages:send', json={'message': message}, timeout=10)
         except requests.RequestException:
