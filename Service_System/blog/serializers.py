@@ -15,7 +15,9 @@ class PostSerializer(serializers.ModelSerializer):
 class EdgeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Edge
-        fields = ('id', 'name', 'online', 'last_seen')
+        fields = ('id', 'name', 'online', 'last_seen', 'alerts', 'last_alert')
+    alerts = serializers.IntegerField(read_only=True)
+    last_alert = serializers.DateTimeField(read_only=True)
 
 class RecordingSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField()

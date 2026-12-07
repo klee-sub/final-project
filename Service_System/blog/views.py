@@ -135,7 +135,7 @@ class Edges(viewsets.ReadOnlyModelViewSet):
     queryset = Edge.objects.all()
     serializer_class = EdgeSerializer
     def get_queryset(self):
-        return Edge.objects.filter(owner=self.request.user)
+        return Edge.objects.filter(owner=self.request.user).annotate(alerts=Count('posts'), last_alert=Max('posts__created_date'))
 
 class Recordings(viewsets.ModelViewSet):
     queryset = Recording.objects.all()

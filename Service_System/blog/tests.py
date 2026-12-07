@@ -56,7 +56,8 @@ class PostTests(APITestCase):
         self.assertEqual([p['title'] for p in self.client.get(reverse('post-list'), {'label': 'cra'}).data], ['crash'])
         self.client.patch(reverse('post-detail', args=[post.pk]), {'read': True})
         self.assertTrue(Post.objects.get().read)
-        self.assertEqual(self.client.get(reverse('edge-list')).data[0]['name'], self.edge.name)
+        edge = self.client.get(reverse('edge-list')).data[0]
+        self.assertEqual((edge['name'], edge['alerts'], edge['last_alert'] is not None), (self.edge.name, 1, True))
 
         self.client.force_authenticate(self.edge_user)
         now = timezone.now()
