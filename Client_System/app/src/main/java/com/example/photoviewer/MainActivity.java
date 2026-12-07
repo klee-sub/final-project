@@ -61,6 +61,9 @@ public class MainActivity extends AppCompatActivity {
         });
         if (Api.token == null) showLoginDialog();
         else startClient();
+        String edge = getIntent().getStringExtra("edge");
+        if (Api.token != null && edge != null)
+            startActivity(new Intent(this, LiveActivity.class).putExtra("edge", Integer.parseInt(edge)).putExtra("name", getIntent().getStringExtra("name")));
     }
 
     private void startClient() {

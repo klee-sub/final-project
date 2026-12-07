@@ -27,8 +27,10 @@ public class PushService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage message) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("alerts", "알림", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        manager.notify((int) System.currentTimeMillis(), new NotificationCompat.Builder(this, "alerts")
+        int id = (int) System.currentTimeMillis();
+        Intent intent = new Intent(this, LiveActivity.class).putExtra("edge", Integer.parseInt(message.getData().get("edge"))).putExtra("name", message.getData().get("name"));
+        PendingIntent open = PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(id, new NotificationCompat.Builder(this, "alerts")
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(message.getNotification().getTitle())
                 .setContentText(message.getNotification().getBody())
